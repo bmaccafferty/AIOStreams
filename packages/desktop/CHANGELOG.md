@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.32.2](https://github.com/Viren070/AIOStreams/compare/desktop-v0.32.1...desktop-v0.32.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **desktop:** fill the screen when maximized over an auto-hidden taskbar ([7cde905](https://github.com/Viren070/AIOStreams/commit/7cde90513382336b64c2b4ab52c737b28babb539))
+* **desktop:** retry a download's subtitles and artwork only twice ([9a96729](https://github.com/Viren070/AIOStreams/commit/9a96729c87c63b43870b1ada62037617e58ae495))
+* **desktop:** zoom the TV layout to fit 1280x720 ([4560905](https://github.com/Viren070/AIOStreams/commit/4560905e39cf0c5c1ef80ea9183c27347981c0a8))
+
 ## [0.32.1](https://github.com/Viren070/AIOStreams/compare/desktop-v0.32.0...desktop-v0.32.1) (2026-12-15)
 
 
