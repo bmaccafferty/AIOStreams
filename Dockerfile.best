@@ -1,0 +1,7 @@
+# Places this fork's compiled core and server into the official image of the
+# same release, so everything else stays exactly as published. See
+# BEST-STREAM.md for the build commands.
+ARG BASE=ghcr.io/viren070/aiostreams:v2.37.0
+FROM ${BASE}
+COPY packages/core/dist /app/packages/core/dist
+COPY packages/server/dist /app/packages/server/dist

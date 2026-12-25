@@ -80,6 +80,9 @@ export class StreamContext {
   public readonly animeEntry: AnimeEntry | null;
   public readonly queryType: string; // 'anime.movie', 'anime.series', 'movie', 'series'
 
+  /** Untouched copies of fetched streams, for the Best Stream pick. */
+  public readonly bestStreamPool: ParsedStream[] = [];
+
   // Metadata (fetched from TMDB/TVDB/IMDB)
   private _metadata: ExtendedMetadata | undefined;
   private _metadataPromise: Promise<ExtendedMetadata | undefined> | undefined;
@@ -92,8 +95,7 @@ export class StreamContext {
   // Episode details for series digital release filter and bitrate calculation
   private _episodeDetails: { airDate?: string; runtime?: number } | undefined;
   private _episodeDetailsPromise:
-    | Promise<{ airDate?: string; runtime?: number } | undefined>
-    | undefined;
+    Promise<{ airDate?: string; runtime?: number } | undefined> | undefined;
 
   // SeaDex data (for anime)
   private _seadex: SeaDexResult | undefined;

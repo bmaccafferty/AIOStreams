@@ -5,8 +5,9 @@ import {
   config as appConfig,
   createLogger,
   StremioTransformer,
-  Cache,
-  IdParser,
+  createBestStreamRow,
+  getBestCandidates,
+  resolveBestStream,
 } from '@aiostreams/core';
 import { trackResource } from '../../middlewares/analytics.js';
 
@@ -62,15 +63,26 @@ router.get(
         throw new Error('Stream context not available');
       }
 
-      res
-        .status(200)
-        .json(
-          await transformer.transformStreams(
-            response,
-            streamContext.toFormatterContext(response.data.streams),
-            { provideStreamData, disableAutoplay }
-          )
-        );
+      const formatterContext = streamContext.toFormatterContext(
+        response.data.streams
+      );
+      const body = await transformer.transformStreams(
+        response,
+        formatterContext,
+        { provideStreamData, disableAutoplay }
+      );
+      const bestRow = await createBestStreamRow(response.data.best, {
+        uuid: req.userData.uuid,
+        encryptedPassword: req.userData.encryptedPassword,
+        type,
+        id,
+        runtimeMinutes:
+          formatterContext.episodeRuntime ?? formatterContext.runtime,
+        autoPlay: !disableAutoplay && (req.userData.autoPlay?.enabled ?? true),
+      });
+      if (bestRow) body.streams.unshift(bestRow);
+
+      res.status(200).json(body);
     } catch (error) {
       let errorMessage =
         error instanceof Error ? error.message : 'Unknown error';
@@ -91,6 +103,46 @@ router.get(
         );
         return;
       }
+      next(error);
+    }
+  }
+);
+
+/** Opens the best release that works right now. See core/streams/best.ts. */
+router.get(
+  '/best/:type/:id.json',
+  async (req: Request<StreamParams>, res: Response, next: NextFunction) => {
+    if (!req.userData) {
+      res.status(401).send('Please configure the addon first');
+      return;
+    }
+    try {
+      const { type, id } = req.params;
+      const { uuid } = req.userData;
+      let candidates = await getBestCandidates(uuid, type, id);
+      if (!candidates) {
+        // Restarted or expired since the list was opened: pick again.
+        const aiostreams = await new AIOStreams(req.userData).initialise();
+        const { data } = await aiostreams.getStreams(id, type);
+        await createBestStreamRow(data.best, {
+          uuid,
+          encryptedPassword: req.userData.encryptedPassword,
+          type,
+          id,
+          autoPlay: false,
+        });
+        candidates = await getBestCandidates(uuid, type, id);
+      }
+      const target =
+        candidates &&
+        (await resolveBestStream(uuid, type, id, candidates, req.userIp));
+      res.setHeader('Cache-Control', 'no-store');
+      if (!target) {
+        res.status(404).send('No working stream right now');
+        return;
+      }
+      res.redirect(302, target);
+    } catch (error) {
       next(error);
     }
   }

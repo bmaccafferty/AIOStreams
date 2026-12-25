@@ -14,7 +14,16 @@ import { getAddonName } from '../utils/general.js';
 import { Wrapper } from './wrapper.js';
 import { PresetManager } from '../presets/index.js';
 import { FeatureControl } from '../utils/feature.js';
-import { StreamContext, StreamUtils } from '../streams/index.js';
+import {
+  StreamContext,
+  StreamFilterer,
+  StreamUtils,
+} from '../streams/index.js';
+import {
+  bestStreamEnabled,
+  bestStreamUserData,
+  rankBestStreams,
+} from '../streams/best.js';
 import { buildPlayChain, type FailoverContentType } from './play-chain.js';
 import { resolveServiceWrappedStreams } from './serviceWrapper.js';
 import { resolveRemuxDbMediaInfo } from '../remuxdb/wrap.js';
@@ -24,6 +33,7 @@ import { PLAYBACK_PATH_PREFIX, withPlayPath } from '../debrid/utils.js';
 import type { ContributionIds } from '../media-info/contribute.js';
 import type { ServiceWrapServiceTiming } from './serviceWrapper.js';
 import type { PrecomputeSubTimings } from '../streams/precomputer.js';
+import { iso6391ToLanguage } from '../utils/languages.js';
 import { StreamSelector } from '../parser/streamExpression.js';
 import type {
   ParsedMeta,
@@ -63,6 +73,8 @@ const PING_TIMEOUT_MS = 10_000;
 type StreamsResponse = AIOStreamsResponse<{
   streams: ParsedStream[];
   statistics: { title: string; description: string; forced?: boolean }[];
+  /** Best Stream candidates, best first. */
+  best?: ParsedStream[];
 }>;
 
 /**
@@ -707,6 +719,58 @@ function emitAddonContributions(args: {
   }
 }
 
+async function pickBestStreams(
+  ctx: AIOStreamsContext,
+  context: StreamContext,
+  listed: ParsedStream[]
+): Promise<ParsedStream[] | undefined> {
+  if (
+    !bestStreamEnabled() ||
+    !['movie', 'series', 'anime.movie', 'anime.series'].includes(
+      context.queryType
+    )
+  ) {
+    return undefined;
+  }
+  try {
+    const start = Date.now();
+    const metadata = await context.getMetadata();
+    const runtime = (await context.getEpisodeRuntime()) ?? metadata?.runtime;
+    const originalLanguage = metadata?.originalLanguage
+      ? iso6391ToLanguage(metadata.originalLanguage)
+      : undefined;
+    const filterer = new StreamFilterer(bestStreamUserData(ctx.userData));
+    const pool = await filterer.filterBlocklisted(
+      await filterer.filter(context.bestStreamPool, context)
+    );
+    let best = rankBestStreams(pool, runtime, originalLanguage);
+    // Nothing passed the strict checks: use what the normal list offers.
+    if (best.length === 0)
+      best = rankBestStreams(listed, runtime, originalLanguage);
+    const { streams } = await ctx.proxifier.proxify(best);
+    logger.info(
+      {
+        type: context.type,
+        id: context.id,
+        considered: context.bestStreamPool.length,
+        passed: pool.length,
+        best: streams[0]?.filename,
+        took: Date.now() - start,
+      },
+      'picked best stream'
+    );
+    context.bestStreamPool.length = 0;
+    return streams;
+  } catch (error) {
+    // The normal list must never suffer from this extra.
+    logger.error(
+      { err: error instanceof Error ? error.message : String(error) },
+      'could not pick a best stream'
+    );
+    return undefined;
+  }
+}
+
 export async function getStreams(
   ctx: AIOStreamsContext,
   id: string,
@@ -1023,6 +1087,10 @@ export async function getStreams(
     });
   }
 
+  const best = preCaching
+    ? undefined
+    : await pickBestStreams(ctx, context, finalStreams);
+
   logger.debug(
     {
       streams: finalStreams.length,
@@ -1033,7 +1101,7 @@ export async function getStreams(
   );
   const response: StreamsResponse = {
     success: true,
-    data: { streams: finalStreams, statistics },
+    data: { streams: finalStreams, statistics, best },
     errors,
   };
   if (usePipelineCache) {

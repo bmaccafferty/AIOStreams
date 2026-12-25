@@ -211,6 +211,13 @@ const stremioStreamRateLimiter = lazyLimiter(
   'stremio-stream'
 );
 
+// Players reopen the Best Stream link on every seek, so it gets its own, larger
+// allowance instead of using up the one for stream lists.
+const bestStreamRateLimiter = lazyLimiter(() => {
+  const { window, maxRequests } = appConfig.rateLimits.stremioStream;
+  return { window, maxRequests: maxRequests * 20 };
+}, 'best-stream');
+
 const stremioCatalogRateLimiter = lazyLimiter(
   () => appConfig.rateLimits.stremioCatalog,
   'stremio-catalog'
@@ -297,6 +304,7 @@ export {
   animeApiRateLimiter,
   appReportsRateLimiter,
   stremioStreamRateLimiter,
+  bestStreamRateLimiter,
   stremioCatalogRateLimiter,
   stremioManifestRateLimiter,
   stremioSubtitleRateLimiter,

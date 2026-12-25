@@ -1,0 +1,3 @@
+*
+!packages/core/dist
+!packages/server/dist

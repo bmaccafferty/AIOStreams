@@ -11,6 +11,7 @@ import {
   GroupConditionEvaluator,
 } from '../parser/streamExpression.js';
 import StreamFilter from './filterer.js';
+import { bestStreamEnabled, snapshotForBest } from './best.js';
 import StreamPrecompute from './precomputer.js';
 import StreamDeduplicator from './deduplicator.js';
 import { StreamContext } from './context.js';
@@ -260,6 +261,10 @@ class StreamFetcher {
       await resolveStoredMediaInfo(groupStreams, context);
       await resolveRemuxDbMediaInfo(groupStreams, context, this.userData);
       mediaInfoMs += Date.now() - mediaInfoStart;
+
+      if (bestStreamEnabled()) {
+        context.bestStreamPool.push(...snapshotForBest(groupStreams));
+      }
 
       // Blocklist runs before dedup so a flagged candidate never survives
       // as a failover variant harvested from discarded duplicates.
